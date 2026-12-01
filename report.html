@@ -19339,6 +19339,10 @@ window.essaySaveGrading=async function(){
     if(!r)return r;
     try{
       var ls=odOnly(c);if(!ls||!window.odDocs||!window.odDocApplies)return r;
+      /* Training yang sengaja dimasukkan ke Paket Onboarding karyawan itu tidak boleh disembunyikan */
+      if(window.onbPkgDecide&&window.onbPkgDecide(c,employee,user)===true)return r;
+      /* Yang sudah pernah mulai/mengerjakan tetap jadi peserta */
+      var uid=user&&user.id;if(uid&&c&&c.id&&((window.STATE&&window.STATE.enrollments)||[]).some(function(e){return e.courseId===c.id&&e.userId===uid}))return r;
       var emp=employee||(user&&window.sel&&window.sel.employeeOfUser?window.sel.employeeOfUser(user):null);
       if(!emp)return r;
       var all=window.odDocs(),T=["JP","SOP","IK"];
