@@ -8969,6 +8969,7 @@ html.dark .og-grp{border-color:#334166}
 .og-dept{max-width:220px;font-family:inherit}
 .og-adm-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
 .og-adm-seg{display:inline-flex;flex-wrap:wrap;gap:6px}
+.og-adm-pr{margin-left:auto}
 .og-adm-b{font-family:inherit;font-size:11px;font-weight:800;padding:7px 12px;border-radius:12px;border:1px solid #e2e8f0;background:#fff;color:#475569;cursor:pointer;transition:background .12s,color .12s}
 .og-adm-b:hover{border-color:var(--th-500);color:var(--th-500)}
 .og-adm-b.on,.og-adm-b.on:hover{background:var(--th-500);border-color:var(--th-500);color:#fff}
@@ -9033,7 +9034,7 @@ html.dark .og-adm-sel{background:#1b2440;border-color:#26304a;color:#e2e8f0}
   const tierOf=function(n){const i=["direktur","head","manager","supervisor"].indexOf(low(n));return i<0?4:i};
   const byName=function(a,b){return String(a.nama||"").localeCompare(String(b.nama||""),"id")};
   const CAP_CARD=30,CAP_PILL=24;
-  const ogAvail=function(){return Math.max(280,Math.floor(Math.min(window.innerWidth*0.96,1800))-64)};
+  let SPLIT=1,PRINTING=false;const ogAvail=function(){return Math.max(280,Math.floor(Math.min(window.innerWidth*0.96,1800)/SPLIT)-64)};
   const ogRowCap=function(){return Math.max(2,Math.floor(ogAvail()/168))};
   const MODES=[["all","Keseluruhan","fa-globe"],["co","Per Perusahaan","fa-building"],["dept","Per Departemen","fa-sitemap"],["div","Per Divisi","fa-diagram-project"]];
   const ROOT_ICON={all:"fa-globe",co:"fa-building",dept:"fa-sitemap",div:"fa-diagram-project"};
@@ -9182,15 +9183,15 @@ html.dark .og-adm-sel{background:#1b2440;border-color:#26304a;color:#e2e8f0}
     T.forEach(function(tier,ti){
       if(ti>0)h+='<i class="og-ln og-ln-s"></i>';
       if(tier.t<4){
-        const g=tier.groups[0],k=path+"|"+ti+":0",all=!!ST.more[k];g.emps.forEach(function(x){ST.where[x.id]=k});
+        const g=tier.groups[0],k=path+"|"+ti+":0",all=PRINTING||!!ST.more[k];g.emps.forEach(function(x){ST.where[x.id]=k});
         const list=all?g.emps:g.emps.slice(0,CAP_CARD);
         h+='<span class="og-lvpill">'+E(g.name)+' <em>'+g.emps.length+'</em></span><i class="og-ln og-ln-s"></i>';
-        const wk=list.length>ogRowCap();
+        const wk=false;/* Head/Manager/Supervisor selalu satu baris (tidak dibungkus), supaya tidak terkesan ada yang di bawah yang lain */
         h+='<div class="og-kids'+(wk?' og-wrapk':'')+'"'+(wk?' style="max-width:'+ogAvail()+'px"':'')+'>'+list.map(function(x){return '<div class="og-kid">'+card(x)+'</div>'}).join("")+'</div>';
         if(g.emps.length>CAP_CARD)h+=moreBtn(k,all,g.emps.length-CAP_CARD);
       }else{
         h+='<div class="og-grow">'+tier.groups.map(function(g,gi){
-          const k=path+"|"+ti+":"+gi,all=!!ST.more[k];g.emps.forEach(function(x){ST.where[x.id]=k});
+          const k=path+"|"+ti+":"+gi,all=PRINTING||!!ST.more[k];g.emps.forEach(function(x){ST.where[x.id]=k});
           const list=all?g.emps:g.emps.slice(0,CAP_PILL);
           return '<div class="og-grp"><span class="og-lvpill">'+E(g.name)+' <em>'+g.emps.length+'</em></span><div class="og-pl" style="--c:'+(g.emps.length>24?4:Math.min(g.emps.length,3))+'">'+list.map(pill).join("")+'</div>'
             +(g.emps.length>CAP_PILL?moreBtn(k,all,g.emps.length-CAP_PILL):"")+'</div>'}).join("")+'</div>';
@@ -9202,35 +9203,39 @@ html.dark .og-adm-sel{background:#1b2440;border-color:#26304a;color:#e2e8f0}
     if(!chain.length)return tiers(rows,path);
     const lv=chain[0],gs=group(rows,LV_FN[lv]);
     if(!gs.length)return "";
-    let ok=ST.open[path];
-    if(ok===undefined)ok="";/* default: semua tertutup, user yang buka sendiri */
-    const cur=gs.find(function(g){return g.key===ok});
-    ST.res[path]=cur?cur.key:"";
-    const fold=!!cur&&!ST.expand[path];/* ada yang terpilih -> yang lain dilipat, supaya panel di bawah jelas anak dari yang terpilih */
+    /* beberapa perusahaan/departemen bisa terbuka sekaligus: ST.open[path] berisi daftar key (data lama berupa satu string tetap terbaca) */
+    const raw=ST.open[path],want=Array.isArray(raw)?raw:(raw?[raw]:[]);
+    const cur=gs.filter(function(g){return want.indexOf(g.key)>=0});
+    ST.res[path]=cur.map(function(g){return g.key});
+    const fold=cur.length>0&&!ST.expand[path];/* dilipat: hanya yang terbuka + tombol "+ N lain". Dibuka: yang belum terbuka muncul sebagai daftar di samping, panel yang sudah terbuka TIDAK ikut tertutup */
     const chip=function(g){
-      const on=!!cur&&cur.key===g.key;
+      const on=cur.indexOf(g)>=0;
       return '<button type="button" class="og-dept'+(on?" og-act":"")+'" title="'+E(g.name)+'" data-p="'+E(path)+'" data-k="'+E(g.key)+'" onclick="window.__ogAdmPick(this)"><span class="og-dn">'+E(g.name)+'</span><em>'+g.rows.length+'</em><i class="og-pm">'+(on?"&minus;":"+")+'</i></button>'};
     const oth=function(txt){return '<button type="button" class="og-dept og-oth" data-p="'+E(path)+'" onclick="window.__ogAdmFold(this)"><span class="og-dn">'+txt+'</span></button>'};
-    let h='<i class="og-ln og-ln-s"></i><div class="og-gl">'+(fold?chip(cur):gs.map(chip).join(""))
-      +(fold&&gs.length>1?oth("+ "+(gs.length-1)+" "+LV_OTH[lv]):"")
-      +(!fold&&cur&&gs.length>1?oth("&minus; Ciutkan"):"")+'</div>';
-    if(cur){
-      crumb.push({t:cur.name,i:LV_ICON[lv]});
-      if(fold)h+='<i class="og-ln og-ln-s"></i><div class="og-gpanel">'+level(cur.rows,chain.slice(1),path+"/"+cur.key,crumb)+'</div>';
-    }
-    return h;
+    if(!cur.length)return '<i class="og-ln og-ln-s"></i><div class="og-gl">'+gs.map(chip).join("")+'</div>';
+    crumb.push({t:cur.map(function(g){return g.name}).join(" + "),i:LV_ICON[lv]});
+    const prev=SPLIT;SPLIT=prev*cur.length;/* lebar tersedia dibagi jumlah kolom yang terbuka */
+    const cols=cur.map(function(g){
+      return '<div class="og-hc">'+chip(g)+'<i class="og-ln og-ln-s"></i><div class="og-gpanel" style="width:auto">'+level(g.rows,chain.slice(1),path+"/"+g.key,cur.length===1?crumb:[])+'</div></div>'}).join("");
+    SPLIT=prev;
+    const rest=gs.filter(function(g){return cur.indexOf(g)<0});
+    let extra="";
+    if(rest.length&&!PRINTING)extra=fold
+      ?'<div class="og-hc og-xtra">'+oth("+ "+rest.length+" "+LV_OTH[lv])+'</div>'
+      :'<div class="og-hc og-xtra"><div class="og-gl" style="max-width:420px">'+rest.map(chip).join("")+oth("&minus; Ciutkan")+'</div></div>';
+    return '<i class="og-ln og-ln-s"></i><div class="og-hk">'+cols+extra+'</div>';
   }
   function controls(sc){
     const seg=MODES.map(function(m){return '<button type="button" class="og-adm-b'+(ST.mode===m[0]?" on":"")+'" onclick="window.__ogAdmMode(\''+m[0]+'\')"><i class="fas '+m[2]+' mr-1"></i>'+m[1]+'</button>'}).join("");
     const sel=ST.mode==="all"?"":'<select class="og-adm-sel" onchange="window.__ogAdmVal(this.value)" aria-label="Pilih '+E(MODES.find(function(m){return m[0]===ST.mode})[1])+'">'
       +sc.opts.map(function(o){return '<option value="'+E(o.key)+'"'+(o.key===ST.val?" selected":"")+'>'+E(o.name)+' ('+o.n+')</option>'}).join("")+'</select>';
     const sb='<div class="og-sr"><i class="fas fa-search"></i><input type="search" id="og-adm-q" autocomplete="off" value="'+E(ST.q||"")+'" placeholder="Cari karyawan (nama, username, designation, dept)..." oninput="window.__ogAdmQ(this.value)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();window.__ogAdmGo()}else if(event.key===\'Escape\'){this.value=\'\';window.__ogAdmQ(\'\')}"><div class="og-res" id="og-adm-r"></div></div>';
-    return '<div class="og-adm-bar"><div class="og-adm-seg">'+seg+'</div>'+sel+'</div>'+sb;
+    return '<div class="og-adm-bar"><div class="og-adm-seg">'+seg+'</div>'+sel+'<button type="button" class="og-adm-b og-adm-pr" onclick="window.__ogAdmPrint()" title="Cetak struktur yang sedang terbuka"><i class="fas fa-print mr-1"></i>Cetak</button></div>'+sb;
   }
   function render(){
     const body=document.getElementById("org-adm-body");if(!body)return;
     const sc0=body.querySelector(".og-scroll"),sl=sc0?sc0.scrollLeft:0,st0=body.scrollTop;
-    umap=null;ST.res={};ST.where={};
+    umap=null;SPLIT=1;ST.res={};ST.where={};
     const all=(window.STATE.employees||[]);
     lastSig=all.length+":"+((window.STATE.users||[]).length);
     if(!all.length){
@@ -9243,7 +9248,7 @@ html.dark .og-adm-sel{background:#1b2440;border-color:#26304a;color:#e2e8f0}
     const crumbHtml=[{t:sc.root,i:ROOT_ICON[ST.mode]}].concat(crumb).map(function(c){return '<span class="og-cr"><i class="fas '+c.i+'"></i>'+E(c.t)+'</span>'}).join('<i class="fas fa-chevron-right og-cs"></i>');
     body.innerHTML='<style>'+OGA_CSS+'</style>'+controls(sc)
       +'<div class="og-crumb">'+crumbHtml+'</div><div class="og-scroll"><div class="og-tree">'+tree+'</div></div>'
-      +'<p class="og-hint">Hanya karyawan aktif. Disusun dari level tertinggi ke terendah (Head &rsaquo; Manager &rsaquo; Supervisor &rsaquo; Officer &amp; Staff). Khusus Sales &amp; Marketing dan Project Operations Sampora, bagan mengikuti kolom RM &rsaquo; BM &rsaquo; Mentor/SPV. Klik kotak perusahaan/departemen untuk membuka atau menutup, klik nama karyawan untuk melihat detailnya. Geser kiri-kanan untuk melihat seluruh bagan.</p>';
+      +'<p class="og-hint">Hanya karyawan aktif. Disusun dari level tertinggi ke terendah (Head &rsaquo; Manager &rsaquo; Supervisor &rsaquo; Officer &amp; Staff). Khusus Sales &amp; Marketing dan Project Operations Sampora, bagan mengikuti kolom RM &rsaquo; BM &rsaquo; Mentor/SPV. Klik kotak perusahaan/departemen untuk membuka atau menutup (bisa beberapa sekaligus, pakai tombol &quot;+ ... lain&quot; untuk membuka yang lain), klik nama karyawan untuk melihat detailnya. Geser kiri-kanan untuk melihat seluruh bagan.</p>';
     const sc1=body.querySelector(".og-scroll");if(sc1)sc1.scrollLeft=sl;
     body.scrollTop=st0;
     if(!sc0)window.__ogCenter();/* render pertama: mulai dari tengah supaya perusahaan/Head tidak kepotong di kanan */
@@ -9281,9 +9286,53 @@ html.dark .og-adm-sel{background:#1b2440;border-color:#26304a;color:#e2e8f0}
   window.__ogAdmVal=function(v){ST.val=v;ST.open={};ST.more={};ST.expand={};render();window.__ogCenter()};
   window.__ogAdmPick=function(el){
     const p=el.getAttribute("data-p")||"",k=el.getAttribute("data-k")||"";
-    ST.open[p]=(ST.res[p]===k)?"":k;ST.expand[p]=false;render();window.__ogCenter()};
+    const cur=(ST.res[p]||[]).slice(),i=cur.indexOf(k);
+    if(i>=0)cur.splice(i,1);else cur.push(k);/* klik lagi = tutup yang itu saja, yang lain tetap terbuka */
+    ST.open[p]=cur;if(!cur.length)ST.expand[p]=false;/* daftar "lain" tetap terbuka supaya bisa membuka beberapa sekaligus tanpa melipat dulu */
+    render();window.__ogCenter()};
   window.__ogAdmFold=function(el){const p=el.getAttribute("data-p")||"";ST.expand[p]=!ST.expand[p];render();window.__ogCenter()};
   window.__ogAdmMore=function(el){const k=el.getAttribute("data-m")||"";ST.more[k]=!ST.more[k];render()};
+  /* ===== Cetak struktur: mencetak semua perusahaan/departemen yang sedang terbuka (tanpa tombol, semua anggota tampil) ===== */
+  function printHtml(){
+    const hl=ST.hl;ST.hl=null;PRINTING=true;SPLIT=1;
+    let sc,crumb=[],tree;
+    try{
+      const rows=rowsAll();sc=scope(rows);
+      tree='<div class="og-co"><span>'+E(sc.root)+' <em class="og-con">'+sc.sub.length+' karyawan</em></span></div>'+(sc.sub.length?level(sc.sub,sc.chain,"",crumb):'<p class="og-hint">Belum ada karyawan aktif.</p>');
+    }finally{PRINTING=false;ST.hl=hl}
+    tree=tree.replace(/ loading="lazy"/g,"");
+    const cs=getComputedStyle(document.body),fv=function(n,d){return(cs.getPropertyValue(n)||"").trim()||d};
+    const vars=':root{--th-300:'+fv("--th-300","#67e8f9")+';--th-500:'+fv("--th-500","#0891b2")+';--th-500-rgb:'+fv("--th-500-rgb","8 145 178")+';--th-800:'+fv("--th-800","#155e75")+'}';
+    const links=[].map.call(document.querySelectorAll('link[rel="stylesheet"]'),function(l){return '<link rel="stylesheet" href="'+E(l.href)+'">'}).join("");
+    const ttl=[sc.root].concat(crumb.map(function(c){return c.t})).filter(function(v,i,a){return a.indexOf(v)===i}).join(" \u203a ");
+    const tgl=new Date().toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric"});
+    const pcss='*{box-sizing:border-box}html,body{margin:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:'+(cs.fontFamily||"sans-serif")+';color:#0f172a}'
+      +'.pg-h{margin:0 0 10px}.pg-h h1{font-size:16px;margin:0 0 2px}.pg-h p{font-size:10px;color:#64748b;margin:0}'
+      +'#pg-sc{width:max-content;transform-origin:top left}.og-scroll{overflow:visible!important}.og-pm,.og-more{display:none!important}.og-node,.og-p,.og-dept,.og-lvpill{break-inside:avoid}';
+    return{sc:sc,paperCss:"",html:'<!doctype html><html><head><meta charset="utf-8"><title>Struktur Organisasi - '+E(sc.root)+'</title>'+links+'<style>'+OGA_CSS+vars+pcss+'</style></head><body><div class="pg-h"><h1>Struktur Organisasi</h1><p>'+E(ttl)+' &middot; '+sc.sub.length+' karyawan &middot; Dicetak '+E(tgl)+'</p></div><div id="pg-wrap"><div id="pg-sc"><div id="org-adm-body"><div class="og-scroll"><div class="og-tree">'+tree+'</div></div></div></div></div></body></html>'};
+  }
+  window.__ogAdmPrintHtml=function(){return printHtml().html};
+  window.__ogAdmPrint=function(){
+    if(!(window.STATE.employees||[]).length){if(window.toast)window.toast("Belum ada data karyawan untuk dicetak.","warn");return}
+    const old=document.getElementById("og-print-frame");if(old)old.remove();
+    const fr=document.createElement("iframe");fr.id="og-print-frame";fr.setAttribute("aria-hidden","true");
+    fr.style.cssText="position:fixed;left:-10000px;top:0;width:1400px;height:900px;border:0;visibility:hidden";
+    document.body.appendChild(fr);
+    const w=fr.contentWindow,d=w.document;d.open();d.write(printHtml().html);d.close();
+    const imgs=[].slice.call(d.images||[]);
+    const waitImg=Promise.all(imgs.map(function(im){return im.complete?0:new Promise(function(r){im.onload=im.onerror=r})}));
+    const wait=Promise.race([Promise.all([waitImg,(d.fonts&&d.fonts.ready)||0]),new Promise(function(r){setTimeout(r,4000)})]);
+    wait.then(function(){return new Promise(function(r){setTimeout(r,300)})}).then(function(){
+      const sc=d.getElementById("pg-sc"),tr=d.querySelector(".og-tree");if(!sc||!tr)return;
+      const W=Math.max(1,Math.ceil(tr.scrollWidth));
+      /* muat ke lebar kertas: A4 landscape kalau cukup, kalau terlalu lebar pakai A3 landscape */
+      let paper="A4",usable=1047,z=Math.min(1,usable/W);
+      if(z<0.6){paper="A3";usable=1512;z=Math.min(1,usable/W)}
+      sc.style.transform="scale("+z+")";
+      const wrap=d.getElementById("pg-wrap");wrap.style.width=Math.ceil(W*z)+"px";wrap.style.height=Math.ceil(sc.offsetHeight*z)+"px";
+      const st=d.createElement("style");st.textContent="@page{size:"+paper+" landscape;margin:10mm}";d.head.appendChild(st);
+      w.focus();w.print()})};
+
   window.__ogCenter=function(){const go=function(){const sc=document.querySelector("#org-adm-body .og-scroll");if(sc&&sc.scrollWidth>sc.clientWidth)sc.scrollLeft=Math.round((sc.scrollWidth-sc.clientWidth)/2)};go();requestAnimationFrame(go);setTimeout(go,150)};
   window.openOrgStructure=function(preset){
     ST.open={};ST.more={};ST.expand={};ST.hl=null;ST.q="";
