@@ -17835,6 +17835,10 @@ window.odViewerFor=function(u){
 var cardCls=function(ok){return"border "+(ok?"border-emerald-200 bg-emerald-50/40":"border-slate-100")+" rounded-2xl p-3 space-y-2"};
 var lblCls=function(opened){return"flex items-center gap-2 text-xs font-semibold "+(opened?"text-slate-600 cursor-pointer":"text-slate-300")};
 var viewBtn=function(on){return'<i class="fas '+(on?"fa-eye-slash":"fa-eye")+' mr-1"></i> '+(on?"Sembunyikan":"Lihat Dokumen")};
+function viewerHtml(d,v){
+  var id=E(d.id);
+  if(v.kind==="img")return'<img src="'+E(v.src)+'" alt="'+E(d.title)+'" class="max-w-full rounded-xl mx-auto border border-slate-100">';
+  return'<div class="relative rounded-xl overflow-hidden bg-slate-100 border border-slate-100" style="height:70vh;min-height:420px"><div id="od-load-'+id+'" class="absolute inset-0 flex items-center justify-center gap-2 text-xs font-semibold text-slate-400"><i class="fas fa-spinner fa-spin"></i> Memuat dokumen...</div><iframe src="'+E(v.src)+'" class="relative w-full h-full bg-white" allowfullscreen referrerpolicy="no-referrer" onload="var l=document.getElementById(\'od-load-'+id+'\');if(l)l.style.display=\'none\'"></iframe></div><p class="text-[10px] text-slate-400 mt-1">Dokumen tidak tampil? Klik "Buka di Tab Baru" di atas.</p>'}
 function docCard(c,d){
   var url=window.odUrl(d.url),ok=c.done||!!c.ack[d.id],opened=c.done||!url||!!c.open[d.id],id=E(d.id),vw=url?window.odViewerFor(url):null,canView=!!(vw&&vw.kind!=="none");
   var meta=[d.no?"No. "+E(d.no):"",d.ver?"Versi "+E(d.ver):"",d.date?"Berlaku "+E(d.date):""].filter(Boolean).join(" • ");
@@ -17842,15 +17846,15 @@ function docCard(c,d){
   return '<div id="od-card-'+id+'" class="'+cardCls(ok)+'">'+
    '<div class="flex items-start gap-2">'+badge(d.type)+'<div class="min-w-0 flex-1"><p class="text-sm font-bold text-slate-700">'+E(d.title)+'</p>'+(meta?'<p class="text-[11px] text-slate-400 mt-0.5">'+meta+'</p>':"")+(d.desc?'<p class="text-xs text-slate-500 mt-1 whitespace-pre-line">'+E(d.desc)+'</p>':"")+'</div></div>'+
    '<div class="flex items-center gap-2 flex-wrap">'+(url?
-     (canView?'<button type="button" id="od-vbtn-'+id+'" onclick="window.odView(\''+id+'\')" class="text-[11px] font-bold text-white bg-indigo-600 hover:bg-indigo-700 px-3 py-1.5 rounded-lg">'+viewBtn(!!c.view[d.id])+'</button>':"")+
+     
      '<a href="'+E(url)+'" target="_blank" rel="noopener noreferrer" onclick="window.odOpened(\''+id+'\')" class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 bg-indigo-50 px-3 py-1.5 rounded-lg"><i class="fas fa-up-right-from-square mr-1"></i> '+(canView?"Buka di Tab Baru":"Buka Dokumen")+'</a>':noLink)+
    '<label id="od-lbl-'+id+'" class="'+lblCls(opened)+'"><input type="checkbox" id="od-chk-'+id+'" class="accent-emerald-600" '+(ok?"checked":"")+' '+((!opened||c.done)?"disabled":"")+' onchange="window.odToggle(\''+id+'\',this.checked)"> Saya sudah membaca &amp; memahami dokumen ini</label></div>'+
-   '<div id="od-view-'+id+'"></div>'+
+   '<div id="od-view-'+id+'">'+(canView?viewerHtml(d,vw):"")+'</div>'+
    '<p id="od-warn-'+id+'" class="text-[10px] text-amber-600 font-semibold" style="'+(opened?"display:none":"")+'">Buka dokumennya dulu untuk bisa mencentang.</p></div>'}
 function boxHtml(c){
   var n=c.docs.length,a=c.docs.filter(function(d){return c.done||c.ack[d.id]}).length;
   if(!n)return'<div class="rounded-2xl bg-slate-50 border border-dashed border-slate-200 text-center text-sm text-slate-400 font-semibold py-8 px-4"><i class="fas fa-file-circle-question text-2xl text-slate-300 mb-2 block"></i>'+window.odEmptyWhy()+'</div>';
-  return'<div class="bg-indigo-50 border border-indigo-100 rounded-2xl px-3 py-2 text-xs font-semibold text-indigo-700 mb-3"><i class="fas fa-circle-info mr-1"></i>Klik "Lihat Dokumen" untuk membaca langsung di sini, baca sampai paham, lalu centang pernyataannya. Tombol "Tandai Selesai" aktif setelah semua dokumen dipahami (<b id="od-count">'+a+'/'+n+'</b>).</div><div class="space-y-2">'+c.docs.map(function(d){return docCard(c,d)}).join("")+'</div>'}
+  return'<div class="bg-indigo-50 border border-indigo-100 rounded-2xl px-3 py-2 text-xs font-semibold text-indigo-700 mb-3"><i class="fas fa-circle-info mr-1"></i>Baca dokumen di bawah sampai paham, lalu centang pernyataannya. Tombol "Tandai Selesai" aktif setelah semua dokumen dipahami (<b id="od-count">'+a+'/'+n+'</b>).</div><div class="space-y-2">'+c.docs.map(function(d){return docCard(c,d)}).join("")+'</div>'}
 /* update status kartu di tempat (tanpa menggambar ulang) supaya dokumen yang sedang dibuka tidak ter-reload */
 function refresh(){
   var c=window.__odCtx;if(!c)return;var a=0;
@@ -17864,17 +17868,9 @@ window.odLessonOpen=function(kind,refId,lesson,done,prog){
   var c={kind:kind,refId:refId,lessonId:lesson.id,docs:window.odDocsForLesson(lesson),ack:{},open:{},view:{},done:!!done},sv={};
   try{sv=JSON.parse(localStorage.getItem(K(c))||"{}")}catch(e){}
   (sv.a||[]).forEach(function(i){c.ack[i]=1});(sv.o||[]).forEach(function(i){c.open[i]=1});
-  window.__odCtx=c;
+  c.docs.forEach(function(d){var u=window.odUrl(d.url);if(u&&window.odViewerFor(u).kind!=="none")c.open[d.id]=1});window.__odCtx=c;
   return{html:'<div id="od-lesson-box">'+boxHtml(c)+'</div>',allAck:allAck(c)}};
 window.odOpened=function(id){var c=window.__odCtx;if(!c)return;c.open[id]=1;persist(c);refresh()};
-window.odView=function(id){
-  var c=window.__odCtx;if(!c)return;var d=c.docs.find(function(x){return x.id===id});if(!d)return;
-  var url=window.odUrl(d.url),box=document.getElementById("od-view-"+id),btn=document.getElementById("od-vbtn-"+id);if(!box||!url)return;
-  if(c.view[id]){c.view[id]=0;box.innerHTML="";if(btn)btn.innerHTML=viewBtn(false);return}
-  var v=window.odViewerFor(url);c.view[id]=1;
-  box.innerHTML=v.kind==="img"?'<img src="'+E(v.src)+'" alt="'+E(d.title)+'" class="max-w-full rounded-xl mx-auto border border-slate-100">'
-   :'<div class="relative rounded-xl overflow-hidden bg-slate-100 border border-slate-100" style="height:70vh;min-height:420px"><div id="od-load-'+E(id)+'" class="absolute inset-0 flex items-center justify-center gap-2 text-xs font-semibold text-slate-400"><i class="fas fa-spinner fa-spin"></i> Memuat dokumen...</div><iframe src="'+E(v.src)+'" class="relative w-full h-full bg-white" allowfullscreen referrerpolicy="no-referrer" onload="var l=document.getElementById(\'od-load-'+E(id)+'\');if(l)l.style.display=\'none\'"></iframe></div><p class="text-[10px] text-slate-400 mt-1">Dokumen tidak tampil? Klik "Buka di Tab Baru" di atas.</p>';
-  if(btn)btn.innerHTML=viewBtn(true);window.odOpened(id)};
 window.odToggle=function(id,on){var c=window.__odCtx;if(!c)return;if(on)c.ack[id]=1;else delete c.ack[id];persist(c);refresh()};
 window.odPreview=function(id){var d=window.odDocs().find(function(x){return x.id===id});if(!d)return;var u=window.odUrl(d.url);if(!u)return;if(window.openAttachmentPreview)window.openAttachmentPreview(u,d.title);else window.open(u,"_blank","noopener")};
 window.odAckPayload=function(kind,refId,lessonId){
@@ -17938,7 +17934,7 @@ window.odDocForm=function(id){
   document.getElementById("od-doc-body").innerHTML=
    '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2"><div><p class="text-[10px] font-bold uppercase text-slate-400 mb-1">Tipe</p><select onchange="window.__odD.type=this.value" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm">'+TYPES.map(function(t){return'<option value="'+t.k+'" '+(d.type===t.k?"selected":"")+'>'+t.k+' — '+t.n+'</option>'}).join("")+'</select></div><div class="sm:col-span-2"><p class="text-[10px] font-bold uppercase text-slate-400 mb-1">Judul dokumen</p>'+inp("title","Mis. SOP Closing Penjualan Unit")+'</div></div>'+
    '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2"><div><p class="text-[10px] font-bold uppercase text-slate-400 mb-1">No. dokumen</p>'+inp("no","Mis. SOP/SLS/003")+'</div><div><p class="text-[10px] font-bold uppercase text-slate-400 mb-1">Versi / revisi</p>'+inp("ver","Mis. 02")+'</div><div><p class="text-[10px] font-bold uppercase text-slate-400 mb-1">Tanggal berlaku</p>'+inp("date","","date")+'</div></div>'+
-   '<div><p class="text-[10px] font-bold uppercase text-slate-400 mb-1">Link dokumen</p><div class="flex items-center gap-2"><input id="od-doc-url" value="'+E(d.url||"")+'" oninput="window.__odD.url=this.value" placeholder="Link Drive/PDF, atau upload file di samping" class="flex-1 min-w-0 border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm"><label class="shrink-0 text-[11px] font-bold text-indigo-600 bg-indigo-50 px-2.5 py-2 rounded-lg cursor-pointer whitespace-nowrap"><i class="fas fa-upload mr-1"></i><span id="od-doc-up">Upload</span><input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx" class="hidden" onchange="window.odDocUpload(this)"></label></div></div>'+
+   '<div><p class="text-[10px] font-bold uppercase text-slate-400 mb-1">Link dokumen</p><div class="flex items-center gap-2"><input id="od-doc-url" value="'+E(d.url||"")+'" oninput="window.__odD.url=this.value;window.odUrlHint()" placeholder="Tempel link Google Drive di sini" class="flex-1 min-w-0 border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm"><a href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener noreferrer" class="shrink-0 text-[11px] font-bold text-indigo-600 bg-indigo-50 px-2.5 py-2 rounded-lg whitespace-nowrap"><i class="fab fa-google-drive mr-1"></i>Buka Drive</a></div><p id="od-doc-hint" class="text-[10px] mt-1 font-semibold">'+window.odUrlHintText(d.url)+'</p></div>'+
    '<div><p class="text-[10px] font-bold uppercase text-slate-400 mb-1">Ringkasan / poin penting (opsional)</p><textarea oninput="window.__odD.desc=this.value" rows="2" placeholder="Tampil di bawah judul saat peserta membaca" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm">'+E(d.desc||"")+'</textarea></div>'+
    '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">'+scopeBox("companies","Perusahaan",window.allCompanyNames?window.allCompanyNames():[],d.companies||[])+scopeBox("depts","Departemen",window.sel&&window.sel.allDeptNames?window.sel.allDeptNames():[],d.depts||[])+scopeBox("desigs","Designation",desigs,d.desigs||[])+'</div>'+
    '<div id="od-doc-qbox">'+qBox()+'</div>'+
@@ -17950,9 +17946,20 @@ window.odDocUpload=async function(inp){
   try{var url=await window.LMS_DB.uploadFileWithProgress(f,"od-docs",function(p){if(lb)lb.textContent=p+"%"});window.__odD.url=url;var u=document.getElementById("od-doc-url");if(u)u.value=url;window.toast("File terupload","success")}
   catch(e){console.error(e);window.toast("Gagal upload: "+(e.message||e),"error")}
   finally{inp.disabled=false;if(lb)lb.textContent="Upload"}};
+window.odUrlHintText=function(v){
+  v=String(v||"").trim();
+  if(!v)return'<span class="text-slate-400"><i class="fas fa-circle-info mr-1"></i>Upload PDF ke Google Drive, klik Bagikan, pilih "Siapa saja yang memiliki link", salin link, lalu tempel di sini.</span>';
+  var u=window.odUrl(v);
+  if(!u)return'<span class="text-rose-500"><i class="fas fa-triangle-exclamation mr-1"></i>Bukan link yang valid. Tempel link lengkap dari Google Drive.</span>';
+  if(/drive\.google\.com\/drive\/(u\/\d+\/)?folders\//.test(u))return'<span class="text-amber-600"><i class="fas fa-triangle-exclamation mr-1"></i>Ini link folder. Tempel link file-nya (klik kanan file, Bagikan, Salin link).</span>';
+  var k=window.odViewerFor?window.odViewerFor(u).kind:"none";
+  if(k!=="none"&&/drive\.google\.com|docs\.google\.com/.test(u))return'<span class="text-emerald-600"><i class="fas fa-circle-check mr-1"></i>Link Google Drive terdeteksi, akan tampil langsung di materi. Pastikan aksesnya "Siapa saja yang memiliki link".</span>';
+  if(k!=="none")return'<span class="text-emerald-600"><i class="fas fa-circle-check mr-1"></i>Dokumen ini bisa tampil langsung di materi.</span>';
+  return'<span class="text-amber-600"><i class="fas fa-circle-info mr-1"></i>Link ini tidak bisa ditampilkan di dalam materi, peserta akan membukanya lewat tab baru.</span>'};
+window.odUrlHint=function(){var el=document.getElementById("od-doc-hint");if(el)el.innerHTML=window.odUrlHintText((window.__odD||{}).url)};
 window.odDocSave=async function(){
   var d=window.__odD;if(!d)return;if(!String(d.title||"").trim()){window.toast("Judul dokumen wajib diisi","warn");return}
-  if(String(d.url||"").trim()&&!window.odUrl(d.url)){window.toast("Link dokumen tidak valid. Tempel link lengkap (mis. https://drive.google.com/...) atau upload file.","warn");return}
+  if(String(d.url||"").trim()&&!window.odUrl(d.url)){window.toast("Link dokumen tidak valid. Tempel link lengkap (mis. https://drive.google.com/...).","warn");return}
   var cq=cleanQs(d.quiz);if(cq.bad){window.toast(cq.bad+" soal belum lengkap: isi pertanyaan, minimal 2 opsi, dan pilih jawaban benar pada opsi yang terisi (atau hapus soalnya).","warn");return}
   var t=d.type,item={id:d.id||"od"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),title:d.title.trim(),no:(d.no||"").trim(),ver:(d.ver||"").trim(),date:d.date||"",url:window.odUrl(d.url),desc:(d.desc||"").trim(),companies:d.companies||[],depts:d.depts||[],desigs:d.desigs||[],quiz:cq.ok};
   try{
